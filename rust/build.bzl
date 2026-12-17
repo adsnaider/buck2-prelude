@@ -444,7 +444,7 @@ def rust_compile(
         extra_link_args: list[typing.Any] = [],
         predeclared_output: Artifact | None = None,
         extra_flags: list[str | ResolvedStringWithMacros | Artifact] = [],
-        allow_cache_upload: bool = False,
+        allow_cache_upload: bool | None = None,
         # Setting this to true causes the diagnostic outputs that are generated
         # from this action to always be successfully generated, even if
         # compilation fails. This should not generally be used if the "real"
@@ -692,7 +692,7 @@ def rust_compile(
         required_outputs = [emit_op.output],
         is_clippy = emit.value == "clippy",
         infallible_diagnostics = infallible_diagnostics,
-        allow_cache_upload = allow_cache_upload and emit != Emit("clippy"),
+        allow_cache_upload = False if emit == Emit("clippy") else allow_cache_upload,
         crate_map = common_args.crate_map,
         env = emit_op.env,
         incremental_enabled = incremental_enabled,
@@ -1498,7 +1498,7 @@ def _rustc_invoke(
         required_outputs: list[Artifact],
         is_clippy: bool,
         infallible_diagnostics: bool,
-        allow_cache_upload: bool,
+        allow_cache_upload: bool | None,
         incremental_enabled: bool,
         crate_map: list[(CrateName, Label)],
         env: dict[str, str | ResolvedStringWithMacros | Artifact],
@@ -1578,6 +1578,11 @@ def _rustc_invoke(
             identifier += " "
         identifier += "[incr]"
 
+    compile_run_kwargs = {}
+    compile_allow_cache_upload = True if deferred_link_cmd != None else allow_cache_upload
+    if compile_allow_cache_upload != None:
+        compile_run_kwargs["allow_cache_upload"] = compile_allow_cache_upload
+
     ctx.actions.run(
         compile_cmd,
         local_only = local_only,
@@ -1586,19 +1591,21 @@ def _rustc_invoke(
         category = category,
         identifier = identifier,
         no_outputs_cleanup = incremental_enabled,
-        # We want to unconditionally cache object file compilations when rustc is not linking
-        allow_cache_upload = allow_cache_upload or deferred_link_cmd != None,
         error_handler = toolchain_info.rust_error_handler,
+        **compile_run_kwargs
     )
 
     if deferred_link_cmd:
+        deferred_run_kwargs = {}
+        if allow_cache_upload != None:
+            deferred_run_kwargs["allow_cache_upload"] = allow_cache_upload
         ctx.actions.run(
             deferred_link_cmd,
             local_only = local_only,
             prefer_local = prefer_local,
             category = "deferred_link",
             identifier = identifier,
-            allow_cache_upload = allow_cache_upload,
+            **deferred_run_kwargs
         )
 
     return Invoke(

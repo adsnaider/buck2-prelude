@@ -26,7 +26,6 @@ load(
     "PicBehavior",
     "RuntimeDependencyHandling",
 )
-load("@prelude//cxx:cxx_utility.bzl", "cxx_attrs_get_allow_cache_upload")
 load(
     "@prelude//cxx:link_groups.bzl",
     "LINK_GROUP_MAPPINGS_FILENAME_SUFFIX",
@@ -140,7 +139,7 @@ def _rust_binary_common(
         compile_ctx: CompileContext,
         default_roots: list[str],
         extra_flags: list[str],
-        allow_cache_upload: bool) -> (list[Provider], cmd_args):
+        allow_cache_upload: bool | None) -> (list[Provider], cmd_args):
     toolchain_info = compile_ctx.toolchain_info
 
     simple_crate = attr_simple_crate_for_filenames(ctx)
@@ -554,7 +553,7 @@ def rust_binary_impl(ctx: AnalysisContext) -> list[Provider]:
         compile_ctx = compile_ctx,
         default_roots = ["main.rs"],
         extra_flags = [],
-        allow_cache_upload = cxx_attrs_get_allow_cache_upload(ctx.attrs),
+        allow_cache_upload = getattr(ctx.attrs, "allow_cache_upload", None),
     )
 
     return providers + [RunInfo(args = args)]
@@ -575,7 +574,7 @@ def rust_test_impl(ctx: AnalysisContext) -> list[Provider]:
         # lib.rs as potential candidates.
         default_roots = ctx.attrs.default_roots or ["main.rs", "lib.rs"],
         extra_flags = extra_flags,
-        allow_cache_upload = False,
+        allow_cache_upload = getattr(ctx.attrs, "allow_cache_upload", None),
     )
 
     # Setup RE executors based on the `remote_execution` param.
